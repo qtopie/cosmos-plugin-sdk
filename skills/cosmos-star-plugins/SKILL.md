@@ -106,7 +106,7 @@ Compile Go to either runtime (WASM builds isolate `hashicorp/go-plugin` and `goo
 # Sidecar binary
 go build -o greeter .
 
-# Native Wazero WASI Reactor (requires Go 1.24+)
+# Native Wazero WASI Reactor (Go 1.26.0; requires Go 1.24+)
 GOOS=wasip1 GOARCH=wasm go build -buildmode=c-shared -o greeter.wasm .
 ```
 
@@ -115,20 +115,24 @@ Place `manifest.json` (never `plugin.json`) alongside the artifact:
 - **Sidecar** (`~/.cosmos-star/extensions/sidecar/greeter/manifest.json`):
   ```json
   {
+    "schema_version": "v1",
+    "sdk_version": ">=0.1.0 <0.2.0",
     "name": "greeter",
     "version": "1.0.0",
     "src": "greeter",
-    "provides": [{ "id": "ext.demo.greeter", "capabilities": ["tool.greeter"] }]
+    "provides": [{ "id": "ext.demo.greeter", "capabilities": ["tool.greeter", "ui", "agent"] }]
   }
   ```
 - **WASM** (`~/.cosmos-star/extensions/wasm/greeter/manifest.json` — set `"runtime": "wazero"` for Go `BasePlugin`/Reactor, or `"runtime": "extism"` for polyglot PDKs; omitted `"export"` defaults to `"cosmos_handle"`):
   ```json
   {
+    "schema_version": "v1",
+    "sdk_version": ">=0.1.0 <0.2.0",
     "name": "greeter",
     "version": "1.0.0",
     "src": "greeter.wasm",
     "runtime": "extism",
-    "provides": [{ "id": "ext.demo.greeter", "capabilities": ["tool.greeter"] }]
+    "provides": [{ "id": "ext.demo.greeter", "capabilities": ["tool.greeter", "agent"] }]
   }
   ```
 
@@ -163,7 +167,7 @@ cosmos-cli plugin enable ext.demo.greeter   # persists autostart + starts now
 - **WASM outbound allowlist**: `127.0.0.1` and `localhost` are blocked by default across both `wazero` (`ErrHostForbiddenDomain`) and `extism` (`AllowedHosts`). Pass `--allow-domain 127.0.0.1,localhost` during local `call`/`repl` testing.
 - **WASM memory ownership (low-level `wazero` ABI only)**: Keep `malloc` buffers pinned until `free`, and always `free(outPtr)` after reading packed `(ptr<<32 | len)` values from `cosmos.host` (`github.com/qtopie/cosmos-plugin-sdk/wasmsdk` handles this automatically; Extism PDKs manage linear memory automatically).
 - **Bundled Micro-Frontends & WebMCP UI Tools**: Sidecars declaring `UIPlugin` serve embedded assets via `/plugins/{id}/assets/*` (CORS/CSP enabled; `/plugins/{id}/api/invoke` returns `{success, data, error}`). For live UI interactions (tab switching, item selection, visible context), register tools inside the iframe using standard W3C **`navigator.modelContext.registerTool(def, { signal })`** — `AssetHandler` automatically injects `/plugins/_sdk/webmcp-shim.js`, mirroring them safely into `domourtool` as `<pluginID>.ui.<tool>` for the active mount lifecycle (distinct from backend `<pluginID>.<tool>`).
-- **Observability**: Use W3C `traceparent` (never legacy `x-trace-id`), `log/slog` in Sidecars, `sdk.Log` (`cosmos_log`) in `wazero`, or standard PDK loggers in `extism`, and keep shutdown paths non-blocking.
+- **Observability**: Use W3C `traceparent` (never legacy `x-trace-id`), `log/slog` in Sidecars, `wasmsdk.Log` (`cosmos_log`) in `wazero`, or standard PDK loggers in `extism`, and keep shutdown paths non-blocking.
 
 ## 5. Deep-Dive References
 

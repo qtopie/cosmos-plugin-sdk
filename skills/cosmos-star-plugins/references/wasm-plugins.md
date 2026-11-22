@@ -63,7 +63,7 @@ Both runtimes pass raw JSON bytes in and expect UTF-8 JSON bytes out.
 | Action | Expected Request | Expected Response | Purpose |
 | :--- | :--- | :--- | :--- |
 | **`ping`** | `{"action":"ping"}` | `{"status":"ok", ...}` | Health probe used by `cosmos-cli plugin doctor` and `Supervisor.Diagnose`. |
-| **`_tools`** | `{"action":"_tools"}` | `[{"name":"...","description":"...","input_schema":"{...}","kind":"invoke"}]` | Zero-config `core.ToolDescriptor` array probed by `cosmos-cli plugin inspect`. |
+| **`_tools`** | `{"action":"_tools"}` | `[{"name":"...","description":"...","input_schema":"{...}","kind":"invoke"}]` | Zero-config `pluginsdk.ToolDescriptor` array probed by `cosmos-cli plugin inspect`. |
 | **`<tool>`** | `{"action":"<tool>", ...}` | JSON object (optionally including `"ui_hint"`) | Tool invocation payload; return `{"status":"error","error":"..."}` rather than panicking/trapping on bad input. |
 
 ### Outbound Security Allowlist (`HostSecurityPolicy`)
@@ -164,53 +164,34 @@ Build with: `cargo build --target wasm32-wasip1 --release` (or `--target wasm32-
 
 #### JavaScript / TypeScript (`extism-js`)
 
-```javascript
-function createRouter() {
-  const tools = new Map();
-  return {
-    tool(name, description, schema, fn) {
-      tools.set(name, { description, schema, fn });
-      return this;
-    },
-    handle() {
-      try {
-        const req = JSON.parse(Host.inputString() || "{}");
-        const action = req.action || req.method || "";
-        if (action === "_tools") {
-          return Host.outputString(JSON.stringify(
-            [...tools].map(([name, t]) => ({
-              name, description: t.description, input_schema: JSON.stringify(t.schema), kind: "invoke"
-            }))
-          ));
-        }
-        const entry = tools.get(action);
-        if (entry) {
-          const params = req.params ?? req.payload ?? req.args ?? req;
-          return Host.outputString(JSON.stringify(entry.fn(params)));
-        }
-        if (action === "ping") return Host.outputString(JSON.stringify({ status: "ok", runtime: "extism" }));
-        Host.outputString(JSON.stringify({ status: "error", error: `unknown action: ${action}` }));
-      } catch (err) {
-        Host.outputString(JSON.stringify({ status: "error", error: String(err) }));
-      }
-      return 0;
-    },
-  };
-}
+Import `createRouter` from `js/extism-router.js` (with TypeScript definitions in `js/extism-router.d.ts`; see runnable reference in `examples/wordcount-extism-js/plugin.js`):
 
-const router = createRouter().tool(
-  "echo",
-  "Echo input from JS Extism plugin",
-  { type: "object", properties: { msg: { type: "string" } } },
+```javascript
+const { createRouter } = require('../../js/extism-router');
+
+const router = createRouter({
+  pluginId: 'ext.demo.echo',
+  version: '0.1.0',
+}).tool(
+  'echo',
+  {
+    description: 'Echo input from JS Extism plugin',
+    inputSchema: {
+      type: 'object',
+      properties: { msg: { type: 'string', description: 'Message to echo' } },
+    },
+  },
   (params) => {
-    const count = (parseInt(Var.getString("count") || "0", 10) || 0) + 1;
-    Var.set("count", String(count));
-    console.log("JS Extism echo:", params.msg);
-    return { msg: params.msg || "", count, prefix: Config.get("prefix") || "" };
-  }
+    const count = (parseInt(Var.getString('count') || '0', 10) || 0) + 1;
+    Var.set('count', String(count));
+    console.log('JS Extism echo:', params.msg);
+    return { msg: params.msg || '', count, prefix: Config.get('prefix') || '' };
+  },
 );
 
-export function cosmos_handle() { return router.handle(); }
+export function cosmos_handle() {
+  return router.handle();
+}
 ```
 
 Compile with: `extism-js plugin.js -i plugin.d.ts -o my_plugin.wasm`.
@@ -344,8 +325,8 @@ All sandboxed host imports belong to WASM module `"cosmos.host"`:
 
 Because WASI Preview 1 is single-threaded, `WazeroRuntime` owns WebSocket read/tick goroutines and serializes all callbacks and `Call()` entries with a per-module mutex:
 
-1. Connect via `sdk.WSConnect(sdk.WSConnectPayload{URL, Headers, CallbackExport, TickExport, TickIntervalMs})` (`TickIntervalMs <= 0` with `TickExport != ""` defaults to `15000` ms).
-2. Host invokes `CallbackExport` / `TickExport` with JSON `sdk.WSCallbackEvent`:
+1. Connect via `wasmsdk.WSConnect(wasmsdk.WSConnectPayload{URL, Headers, CallbackExport, TickExport, TickIntervalMs})` (`TickIntervalMs <= 0` with `TickExport != ""` defaults to `15000` ms).
+2. Host invokes `CallbackExport` / `TickExport` with JSON `wasmsdk.WSCallbackEvent`:
    ```json
    {
      "type": "message",
@@ -356,5 +337,5 @@ Because WASI Preview 1 is single-threaded, `WazeroRuntime` owns WebSocket read/t
    }
    ```
    (`type`: `"message"` | `"closed"` | `"tick"`; binary frames set `is_binary: true` and `"data_b64"`).
-3. Inside callbacks, the guest may synchronously call `sdk.WSSend`, `sdk.EmitEvent`, and `sdk.WSClose`.
+3. Inside callbacks, the guest may synchronously call `wasmsdk.WSSend`, `wasmsdk.EmitEvent`, and `wasmsdk.WSClose`.
 4. Closing the instance shuts down all managed WebSockets and waits for background loops before closing the WASM module.
