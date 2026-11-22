@@ -14,10 +14,10 @@ All notable changes to `cosmos-plugin-sdk` will be documented in this file.
   - WASM Reactors auto-export `cosmos_abi_version() -> uint32`, and default `ping` responses include `sdk_version` and `abi_version`.
   - `manifest.json` supports optional `schema_version`, `sdk_version` (SemVer range e.g. `>=0.1.0 <0.2.0`), and `abi_version`.
 
-## [0.1.0] - 2026-11-21
+## [0.1.0] - 2026-11-22
 
 ### Added
 - Extracted `pluginsdk`, `starclient`, `wasmsdk`, and `proto/cosmos/v1/plugin.proto` into standalone zero-bloat Go module (`go 1.26.0`, Apache-2.0).
 - Introduced pure SDK contracts in `pluginsdk/contract.go` with `Provision(ctx pluginsdk.Context) error` (decoupled from internal `cosmos-star/pkg/core`).
 - Added multi-layer SDK/ABI versioning (`SDKVersion`, `ProtocolVersion`, `WASMABIVersion`, `ParseSemVer`, `CheckVersionCompat`, `cosmos_abi_version`, and `CapabilitiesResponse.{sdk_version,abi_version}`).
-- Added polyglot `js/extism-router.{js,d.ts}`, W3C WebMCP `js/webmcp.d.ts`, `schemas/manifest.schema.json`, `skills/cosmos-star-plugins/`, and runnable `examples/`.
+- Added polyglot `js/extism-router.{js,d.ts}`, W3C WebMCP `js/webmcp.d.ts`, `schemas/manifest.schema.json` (using multi-capability `provides[].capabilities` `[]string`), `skills/cosmos-star-plugins/`, and runnable `examples/`.
