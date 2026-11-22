@@ -1,0 +1,14 @@
+{
+  "schema_version": "v1",
+  "sdk_version": ">=0.1.0 <0.2.0",
+  "name": "weather-example",
+  "version": "0.1.0",
+  "src": "weather.wasm",
+  "runtime": "wazero",
+  "provides": [
+    {
+      "id": "ext.example.weather",
+      "capability": "tool.weather"
+    }
+  ]
+}

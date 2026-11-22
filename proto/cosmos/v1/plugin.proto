@@ -1,0 +1,157 @@
+syntax = "proto3";
+
+package cosmos.v1;
+
+option go_package = "github.com/qtopie/cosmos-plugin-sdk/gen/go/cosmos/v1;cosmosv1";
+
+// CosmosPluginService is the unified gRPC protocol for all cosmos-star plugins.
+// It replaces the old PluginDispatchService with a typed, capability-aware API.
+//
+// A plugin binary must implement:
+//   - GetCapabilities — to declare what it provides
+//   - Dispatch        — for lifecycle operations (provision/start/stop)
+//
+// A plugin may additionally implement, based on its declared capabilities:
+//   - GetUIManifest / GetAsset / Invoke  (capability: "ui")
+service CosmosPluginService {
+  // GetCapabilities returns the list of capabilities this plugin implements.
+  // The host calls this once after connecting to decide how to register the plugin.
+  // Known capabilities: "lifecycle", "ui", "agent"
+  rpc GetCapabilities(Empty) returns (CapabilitiesResponse);
+
+  // Dispatch handles lifecycle operations: "provision", "start", "stop".
+  // The operation field selects the action; config carries JSON-encoded arguments.
+  rpc Dispatch(PluginDispatchRequest) returns (PluginDispatchResponse);
+
+  // --- UI capability (implement when capabilities includes "ui") ---
+
+  // GetUIManifest returns the plugin's UI metadata: entrypoint, shortcuts, widget,
+  // settings schema, and the list of invocable method names.
+  rpc GetUIManifest(UIManifestRequest) returns (UIManifestResponse);
+
+  // GetAsset returns the raw bytes of a UI asset (HTML, JS, CSS, ...) at the given
+  // path. The host serves these bytes to the frontend on behalf of the plugin.
+  rpc GetAsset(AssetRequest) returns (AssetResponse);
+
+  // Invoke calls a named method on the plugin and returns a JSON-encoded result.
+  rpc Invoke(InvokeRequest) returns (InvokeResponse);
+}
+
+// PluginDispatchService is kept for backward compatibility during migration.
+// New plugins should implement CosmosPluginService instead.
+service PluginDispatchService {
+  rpc Dispatch(PluginDispatchRequest) returns (PluginDispatchResponse);
+}
+
+// ─── Shared ──────────────────────────────────────────────────────────────────
+
+message Empty {}
+
+// ─── Capability negotiation ───────────────────────────────────────────────────
+
+message CapabilitiesResponse {
+  // capabilities lists what this plugin supports.
+  // Standard values: "lifecycle", "ui", "agent"
+  repeated string capabilities = 1;
+
+  // module_ids lists the module IDs this plugin can serve (e.g. "ext.ai.deepseek").
+  // This replaces the on-disk manifest.json "provides" array for runtime discovery.
+  repeated string module_ids = 2;
+
+  // name is the human-readable plugin name (e.g. "DeepSeek").
+  string name = 3;
+
+  // version is the plugin's semantic version string (e.g. "1.2.0").
+  string version = 4;
+
+  // sdk_version is the cosmos-plugin-sdk SemVer string reported by the plugin (e.g. "0.1.0").
+  // Empty string denotes a legacy binary compiled prior to SDK versioning.
+  string sdk_version = 5;
+
+  // abi_version is the integer protocol/ABI generation reported by the plugin.
+  // Zero denotes a legacy binary without explicit ABI negotiation.
+  uint32 abi_version = 6;
+}
+
+// ─── Lifecycle ────────────────────────────────────────────────────────────────
+
+message PluginDispatchRequest {
+  string module_id = 1;
+  string operation = 2; // "provision" | "start" | "stop"
+  bytes  config    = 3; // JSON-encoded config blob for "provision"
+}
+
+message PluginDispatchResponse {
+  string error  = 1;
+  bytes  result = 2;
+}
+
+// ─── UI ───────────────────────────────────────────────────────────────────────
+
+message UIManifestRequest {
+  // module_id selects which module's UI manifest to return (a single binary can
+  // back multiple module IDs).
+  string module_id = 1;
+}
+
+message ShortcutMessage {
+  string id     = 1;
+  string label  = 2;
+  string icon   = 3; // FluentUI icon name or inline SVG
+  string method = 4; // Method name to invoke on click
+}
+
+message WidgetMessage {
+  string element_tag = 1; // Custom HTML element tag name
+  string script_url  = 2; // URL of the web component JS bundle
+  string size        = 3; // "small" | "medium" | "large"
+}
+
+message WidgetDescriptorMessage {
+  string          id           = 1;
+  string          name         = 2;
+  string          description  = 3;
+  string          size         = 4; // "small" | "medium" | "large"
+  repeated string target_slots = 5; // "dashboard" | "chat_dock" | "chat_inline"
+  string          entrypoint   = 6; // Relative path or sub-route
+}
+
+message AgentToolMessage {
+  string name         = 1;
+  string description  = 2;
+  string input_schema = 3; // JSON Schema for tool input
+}
+
+message UIManifestResponse {
+  string                           id                   = 1;
+  string                           name                 = 2;
+  string                           version              = 3;
+  string                           entrypoint           = 4; // Full-page HTML entrypoint path
+  repeated string                  methods              = 5; // Invocable method names
+  repeated ShortcutMessage         shortcuts            = 6;
+  WidgetMessage                    widget               = 7;
+  string                           settings_schema_json = 8; // JSON Schema for settings UI
+  repeated WidgetDescriptorMessage widgets              = 9; // Multi-widget definitions (Android-style)
+  repeated AgentToolMessage        agent_tools          = 10; // Agent/MCP tool descriptors
+}
+
+message AssetRequest {
+  string module_id = 1;
+  string path      = 2; // e.g. "/index.html", "/app.js"
+}
+
+message AssetResponse {
+  bytes  content      = 1;
+  string content_type = 2; // MIME type, e.g. "text/html"
+}
+
+message InvokeRequest {
+  string module_id   = 1;
+  string method_name = 2;
+  string args_json   = 3; // JSON-encoded arguments
+}
+
+message InvokeResponse {
+  string result_json = 1;
+  string error       = 2;
+}

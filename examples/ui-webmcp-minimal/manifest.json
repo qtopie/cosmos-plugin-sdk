@@ -1,0 +1,14 @@
+{
+  "schema_version": "v1",
+  "sdk_version": ">=0.1.0 <0.2.0",
+  "name": "ui-webmcp-minimal",
+  "version": "0.1.0",
+  "src": "ui-webmcp-minimal",
+  "entrypoint": "index.html",
+  "provides": [
+    {
+      "id": "ext.example.webmcp-ui",
+      "capability": "ui"
+    }
+  ]
+}

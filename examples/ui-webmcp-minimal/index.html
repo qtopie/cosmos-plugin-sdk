@@ -1,0 +1,32 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <title>Minimal WebMCP Plugin UI</title>
+</head>
+<body>
+  <h2 id="heading">Ready</h2>
+  <textarea id="editor" rows="4" cols="40" placeholder="Write note text..."></textarea>
+  <script>
+    if (navigator.modelContext?.registerTool) {
+      const ac = new AbortController();
+      window.addEventListener('pagehide', () => ac.abort(), { once: true });
+
+      navigator.modelContext.registerTool({
+        name: 'set_editor_text',
+        description: 'Update the visible editor text in the plugin UI',
+        inputSchema: {
+          type: 'object',
+          properties: { text: { type: 'string' } },
+          required: ['text'],
+        },
+        execute: async ({ text }) => {
+          document.getElementById('editor').value = String(text || '');
+          document.getElementById('heading').textContent = 'Updated by Agent';
+          return { content: [{ type: 'text', text: 'Editor text updated' }] };
+        },
+      }, { signal: ac.signal });
+    }
+  </script>
+</body>
+</html>
