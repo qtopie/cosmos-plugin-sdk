@@ -50,10 +50,12 @@ Reference implementation: `examples/weather-go/main.go`.
 
 ### Pattern B: Custom Micro-Frontend (`UIPlugin` + `AgentPlugin`)
 
-When serving custom HTML/JS/CSS assets (for example via `//go:embed ui/dist/*`), implement `pluginsdk.UIPlugin`:
-- `GetUIManifest(ctx, moduleID) (*pluginsdk.UIManifest, error)` — call `pluginsdk.EnhanceUIManifest(p, manifest)` to merge `AgentTools()` automatically.
-- `GetAsset(ctx, moduleID, path) (content []byte, contentType string, err error)` — return bytes for `/index.html`, `/assets/...` (return `""` for `contentType` to let the host infer by extension).
-- `Invoke(ctx, moduleID, method, argsJSON) (string, error)` — delegate to `p.BasePlugin.Invoke(...)` or `pluginsdk.DispatchAgentMethod(p, ctx, method, argsJSON)`.
+When serving custom HTML/JS/CSS assets (for example via `//go:embed dist/*`), implement `pluginsdk.UIPlugin`. This is **required** if `manifest.json` declares `"capabilities": ["ui", ...]` to avoid 404 errors when opened in Cosmos-Assistant:
+- `GetUIManifest(ctx, moduleID) (*pluginsdk.UIManifest, error)` — return a manifest with `Entrypoint: "index.html"`, and call `pluginsdk.EnhanceUIManifest(p, manifest)` to merge `AgentTools()` automatically.
+- `GetAsset(ctx, moduleID, path) (content []byte, contentType string, err error)` — return bytes for `/index.html`, `/assets/...` from the embedded filesystem (return `""` for `contentType` to let the host infer by file extension).
+- `Invoke(ctx, moduleID, method, argsJSON) (string, error)` — delegate to `p.Dispatcher().DispatchInvoke(ctx, method, json.RawMessage(argsJSON))` or `pluginsdk.DispatchAgentMethod(p, ctx, method, argsJSON)`.
+
+> ⚠️ **Important**: If your plugin only provides backend AI tools and `CardUIHint` chat cards without a standalone web UI, do **NOT** declare `"ui"` in `manifest.json`. Only declare `"agent"`. Declaring `"ui"` informs the host to render an entry in the navigation bar and load `index.html`.
 
 If using `pluginsdk.AgentPlugin`, declare tools with generics:
 - `pluginsdk.InferTool[Req, Resp](name, description, fn)`

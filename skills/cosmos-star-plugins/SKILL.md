@@ -120,7 +120,7 @@ Place `manifest.json` (never `plugin.json`) alongside the artifact:
     "name": "greeter",
     "version": "1.0.0",
     "src": "greeter",
-    "provides": [{ "id": "ext.demo.greeter", "capabilities": ["tool.greeter", "ui", "agent"] }]
+    "provides": [{ "id": "ext.demo.greeter", "capabilities": ["tool.greeter", "agent"] }]
   }
   ```
 - **WASM** (`~/.cosmos-star/extensions/wasm/greeter/manifest.json` — set `"runtime": "wazero"` for Go `BasePlugin`/Reactor, or `"runtime": "extism"` for polyglot PDKs; omitted `"export"` defaults to `"cosmos_handle"`):
@@ -137,6 +137,94 @@ Place `manifest.json` (never `plugin.json`) alongside the artifact:
   ```
 
 For Rust (`extism-pdk`), JavaScript/TypeScript (`extism-js`), and Python (`extism-py`) templates + `extism:host/user` signatures, see [wasm-plugins.md](./references/wasm-plugins.md).
+
+### 2.1 Micro-Frontend Fullpage & Widget Plugin (`capabilities: ["ui", "agent"]`)
+
+When a plugin should appear as a **standalone page/application in the Cosmos-Assistant left navigation bar** (or render embeddable widgets), you **MUST** declare `"ui"` in `provides[].capabilities` and implement `pluginsdk.UIPlugin`:
+
+```go
+package main
+
+import (
+	"context"
+	"embed"
+	"encoding/json"
+	"io/fs"
+	"path"
+	"strings"
+
+	"github.com/qtopie/cosmos-plugin-sdk/pluginsdk"
+)
+
+//go:embed dist/*
+var distFS embed.FS
+
+type DashboardPlugin struct {
+	pluginsdk.BasePlugin
+}
+
+func NewDashboard() *DashboardPlugin {
+	p := &DashboardPlugin{
+		BasePlugin: pluginsdk.NewBase("ext.demo.dashboard", "Dashboard", "1.0.0", pluginsdk.TypeSidecar),
+	}
+	_ = p.Provision(p.ProvisionContext(nil))
+	return p
+}
+
+// 1. Return UI manifest with Entrypoint "index.html" and shortcuts
+func (p *DashboardPlugin) GetUIManifest(_ context.Context, _ string) (*pluginsdk.UIManifest, error) {
+	manifest := &pluginsdk.UIManifest{
+		ID:         "ext.demo.dashboard",
+		Name:       "Dashboard",
+		Version:    "1.0.0",
+		Entrypoint: "index.html",
+	}
+	return pluginsdk.EnhanceUIManifest(p, manifest), nil
+}
+
+// 2. Serve embedded HTML/JS/CSS assets via GetAsset (prevents 404 in iframe)
+func (p *DashboardPlugin) GetAsset(_ context.Context, _ string, assetPath string) ([]byte, string, error) {
+	cleaned := strings.TrimPrefix(path.Clean("/"+assetPath), "/")
+	if cleaned == "" || strings.HasPrefix(cleaned, "../") {
+		cleaned = "index.html"
+	}
+	content, err := distFS.ReadFile(path.Join("dist", cleaned))
+	if err != nil {
+		return nil, "", fs.ErrNotExist
+	}
+	return content, "", nil
+}
+
+// 3. Dispatch iframe frontend window.PluginManager.invoke(...) calls
+func (p *DashboardPlugin) Invoke(ctx context.Context, _ string, method string, argsJSON string) (string, error) {
+	var payload json.RawMessage
+	if argsJSON != "" {
+		payload = json.RawMessage(argsJSON)
+	} else {
+		payload = json.RawMessage("{}")
+	}
+	res, err := p.Dispatcher().DispatchInvoke(ctx, method, payload)
+	if err != nil {
+		return "", err
+	}
+	return string(res), nil
+}
+
+func main() {
+	pluginsdk.Serve(NewDashboard())
+}
+```
+
+Corresponding `manifest.json` with `"ui"`:
+```json
+{
+  "schema_version": "v1",
+  "name": "dashboard",
+  "version": "1.0.0",
+  "src": "dashboard",
+  "provides": [{ "id": "ext.demo.dashboard", "capabilities": ["ui", "agent"] }]
+}
+```
 
 ## 3. Validate & Operate (`cosmos-cli plugin`)
 
@@ -166,6 +254,9 @@ cosmos-cli plugin enable ext.demo.greeter   # persists autostart + starts now
 - **Health probe & error tolerance**: `BasePlugin` auto-provides `ping` (with `sdk_version` / `abi_version`) and `_tools` in both Sidecar `Dispatch` and WASM `cosmos_handle`, and exports `cosmos_abi_version`. In custom `wazero` Reactor or Extism polyglot plugins, implement `action: "ping"` (`{"status":"ok",...}`), `action: "_tools"`, and return JSON errors without panicking/trapping so `inspect`, `doctor`, and `Diagnose` pass.
 - **WASM outbound allowlist**: `127.0.0.1` and `localhost` are blocked by default across both `wazero` (`ErrHostForbiddenDomain`) and `extism` (`AllowedHosts`). Pass `--allow-domain 127.0.0.1,localhost` during local `call`/`repl` testing.
 - **WASM memory ownership (low-level `wazero` ABI only)**: Keep `malloc` buffers pinned until `free`, and always `free(outPtr)` after reading packed `(ptr<<32 | len)` values from `cosmos.host` (`github.com/qtopie/cosmos-plugin-sdk/wasmsdk` handles this automatically; Extism PDKs manage linear memory automatically).
+- **UI vs. Agent Capability Boundary & 404 Prevention**:
+  - **`"agent"` capability**: Use when the plugin exposes AI tools and/or conversational `CardUIHint` cards in chat. **Do NOT declare `"ui"`** if there is no web frontend.
+  - **`"ui"` capability**: Declares that the plugin provides a web micro-frontend to be rendered in an Iframe/WebView when clicked in the Cosmos-Assistant left navigation bar. **STRICT REQUIREMENT**: Any plugin declaring `"ui"` **MUST** implement `pluginsdk.UIPlugin` (`GetUIManifest`, `GetAsset`, `Invoke`) and embed its web build directory containing `index.html`. If `"ui"` is declared without implementing `GetAsset`, clicking the plugin in the desktop navigation bar will fail with `404 page not found`.
 - **Bundled Micro-Frontends & WebMCP UI Tools**: Sidecars declaring `UIPlugin` serve embedded assets via `/plugins/{id}/assets/*` (CORS/CSP enabled; `/plugins/{id}/api/invoke` returns `{success, data, error}`). For live UI interactions (tab switching, item selection, visible context), register tools inside the iframe using standard W3C **`navigator.modelContext.registerTool(def, { signal })`** — `AssetHandler` automatically injects `/plugins/_sdk/webmcp-shim.js`, mirroring them safely into `domourtool` as `<pluginID>.ui.<tool>` for the active mount lifecycle (distinct from backend `<pluginID>.<tool>`).
 - **Observability**: Use W3C `traceparent` (never legacy `x-trace-id`), `log/slog` in Sidecars, `wasmsdk.Log` (`cosmos_log`) in `wazero`, or standard PDK loggers in `extism`, and keep shutdown paths non-blocking.
 
