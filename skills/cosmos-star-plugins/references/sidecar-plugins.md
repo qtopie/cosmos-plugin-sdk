@@ -22,7 +22,7 @@ my-sidecar/
   "provides": [
     {
       "id": "rw.qtopie.cosmos.weather",
-      "capability": "tool.weather"
+      "capabilities": ["tool.weather"]
     }
   ]
 }

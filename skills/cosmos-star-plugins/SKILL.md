@@ -118,7 +118,7 @@ Place `manifest.json` (never `plugin.json`) alongside the artifact:
     "name": "greeter",
     "version": "1.0.0",
     "src": "greeter",
-    "provides": [{ "id": "ext.demo.greeter", "capability": "tool.greeter" }]
+    "provides": [{ "id": "ext.demo.greeter", "capabilities": ["tool.greeter"] }]
   }
   ```
 - **WASM** (`~/.cosmos-star/extensions/wasm/greeter/manifest.json` — set `"runtime": "wazero"` for Go `BasePlugin`/Reactor, or `"runtime": "extism"` for polyglot PDKs; omitted `"export"` defaults to `"cosmos_handle"`):
@@ -128,7 +128,7 @@ Place `manifest.json` (never `plugin.json`) alongside the artifact:
     "version": "1.0.0",
     "src": "greeter.wasm",
     "runtime": "extism",
-    "provides": [{ "id": "ext.demo.greeter", "capability": "tool.greeter" }]
+    "provides": [{ "id": "ext.demo.greeter", "capabilities": ["tool.greeter"] }]
   }
   ```
 

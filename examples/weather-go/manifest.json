@@ -8,7 +8,7 @@
   "provides": [
     {
       "id": "ext.example.weather",
-      "capability": "tool.weather"
+      "capabilities": ["tool.weather"]
     }
   ]
 }

@@ -31,7 +31,7 @@ my-wasm/
   "provides": [
     {
       "id": "ext.wasm.myplugin",
-      "capability": "wasm.demo",
+      "capabilities": ["wasm.demo"],
       "description": "Optional LLM tool description (auto-discovered via _tools)",
       "parameters": {
         "type": "object",

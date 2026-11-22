@@ -8,7 +8,7 @@
   "provides": [
     {
       "id": "ext.example.webmcp-ui",
-      "capability": "ui"
+      "capabilities": ["ui", "agent"]
     }
   ]
 }

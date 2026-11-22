@@ -62,7 +62,12 @@
         "properties": {
           "id": { "type": "string", "minLength": 1 },
           "export": { "type": "string", "default": "cosmos_handle" },
-          "capability": { "type": "string" },
+          "capabilities": {
+            "type": "array",
+            "items": { "type": "string", "minLength": 1 },
+            "uniqueItems": true,
+            "description": "List of capabilities declared for this module (e.g. [\"ui\", \"agent\"] or [\"tool.weather\"])."
+          },
           "description": { "type": "string" },
           "parameters": { "type": "object" }
         }
