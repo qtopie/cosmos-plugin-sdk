@@ -38,6 +38,12 @@
       "enum": ["wazero", "extism", "sidecar"],
       "description": "Execution runtime; omit for native sidecar or default wazero .wasm."
     },
+    "tenant_mode": {
+      "type": "string",
+      "enum": ["cluster_shared", "user_scoped", "per_user_instance"],
+      "default": "user_scoped",
+      "description": "Multi-tenant isolation mode: cluster_shared (single shared infra/IoT service), user_scoped (single process isolating data by X-Cosmos-User-ID), or per_user_instance (host spawns one isolated instance and stateDir per family member, e.g. wxbot)."
+    },
     "memory_limit_pages": {
       "type": "integer",
       "minimum": 1,
