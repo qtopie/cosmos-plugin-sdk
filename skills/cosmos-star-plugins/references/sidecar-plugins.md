@@ -151,6 +151,14 @@ Backend domain logic (`HandleInvoke` / WASM `_tools`, registered under `<pluginI
    }, { signal: ac.signal });
    ```
 
+### 4.1 Host UI Contract (`cosmos_host_header`, Theme, Debug Isolation)
+
+When Cosmos-Assistant mounts a UI plugin iframe, it injects URL query params `?theme=light|dark&cosmos_frame_id=...&cosmos_debug=0|1&cosmos_host_header=1` and pushes live updates via `postMessage`:
+- `{ type: 'cosmos:theme:updated', theme: 'light' | 'dark' }`
+- `{ type: 'cosmos:debug:updated', debug: boolean }` (always `false` / `cosmos_debug=0` in normal production mode; only `true` in dev debug mode or dedicated Debug WebServer)
+
+Validate compliance before packaging with `cosmos-cli plugin ui-check <plugin-dir> --strict`.
+
 ## 5. Cross-Language Sidecar Contract (Rust / Python / Node.js)
 
 Any language implementing gRPC + `hashicorp/go-plugin` protocol v2 can serve as a Sidecar:

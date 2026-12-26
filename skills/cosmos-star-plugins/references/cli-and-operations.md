@@ -4,7 +4,7 @@
 
 ---
 
-## 1. Offline DevTool (`inspect`, `call`, `repl`, `doctor`)
+## 1. Offline DevTool (`inspect`, `call`, `repl`, `doctor`, `ui-check`)
 
 Auto-detects Sidecar executables, `.wasm` files (including bare `.wasm` binaries without `manifest.json` — automatically detecting Extism modules via `"extism:host/env"` / `"extism:host/user"` imports vs. native `wazero` Reactor modules), or plugin directories containing `manifest.json` (`"runtime": "wazero" | "extism"`) — no `cosmos-star` daemon, Dapr, or NATS required.
 
@@ -63,6 +63,28 @@ cosmos-cli plugin doctor ./my-plugin
 
 - **WASM checks (`wazero` & `extism`)**: `manifest_file` syntax, `wasm_compile` (by the active `wazero` or `extism` runtime), `wasm_exports` (export instantiation + ABI/runtime init check for resolved export e.g. `cosmos_handle`), `ping_execution`, and `memory_stability` (5 consecutive `ping` calls).
 - **Sidecar checks**: `binary_executable`, `grpc_handshake` & capabilities, `ui_manifest` (`GetUIManifest` if UI capability declared), and `unknown_action_tolerance`.
+
+### `ui-check` — UI Plugin Conformance, Theme, Debug Isolation & Lightweight Gate
+
+```bash
+cosmos-cli plugin ui-check ./my-ui-plugin
+cosmos-cli plugin ui-check ./my-ui-plugin --strict --max-gzip-kb 500
+cosmos-cli plugin ui-check ./my-ui-plugin --json
+```
+
+Auto-discovers built assets (`pkg/plugin/dist`, `frontend/dist`, `web/dist`, `dist`, `assets`, or `<plugin-dir>`) and source (`frontend/src`, `web/src`, `src`) and runs **7 static checks**:
+
+| Check ID | Severity | What It Verifies |
+| :--- | :--- | :--- |
+| `single-header` | `fail` | Handles `?cosmos_host_header=1` to avoid duplicate headers when embedded in Cosmos-Assistant |
+| `theme-adaptation` | `fail` | Handles `?theme=light\|dark` / `data-theme` / `cosmos:theme:updated` postMessage |
+| `no-software-blur` | `fail` | Zero `backdrop-filter: blur(...)` in CSS/HTML/TSX (avoids WebKitGTK software compositing spikes) |
+| `debug-isolation` | `fail` | Any plugin debug UI (`.debug-panel`, debug drawers, etc.) must be gated by `cosmos_debug=1` / `cosmos:debug:updated` so normal mode never leaks debug info |
+| `no-native-dialogs` | `warn` | Avoids blocking `window.alert()` / `window.confirm()` calls |
+| `offline-assets` | `warn` | No external HTTP/HTTPS CDN `<script>` or `<link>` tags in HTML |
+| `bundle-size` | `warn` | Total gzip-compressed static UI assets stay within `--max-gzip-kb` (default `500` KB) |
+
+Passing `--strict` returns a non-zero exit code whenever any `fail` rule triggers, suitable for CI and release gates.
 
 ---
 

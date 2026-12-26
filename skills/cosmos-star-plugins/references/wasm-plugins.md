@@ -89,8 +89,8 @@ Use `"runtime": "extism"` to write Cosmos-Star plugins in JavaScript/TypeScript,
 | Namespace | Function | Wasm Signature | Semantics |
 | :--- | :--- | :--- | :--- |
 | `extism:host/user` | `cosmos_emit_event` | `(payloadPtr: i64) -> ()` | Emits JSON event bytes (include `"topic"` for EventBus routing) to host `EventHandler`. |
-| `extism:host/user` | `cosmos_secret_get` | `(keyPtr: i64) -> valPtr: i64` | Reads a secret via `HostSecurityPolicy.SecretGetter`; returns Extism handle `0` if missing/denied. |
-| `extism:host/user` | `cosmos_secret_set` | `(keyPtr: i64, valPtr: i64) -> code: i32` | Writes a secret via `HostSecurityPolicy.SecretSetter`; returns `0` on success, `1` on error/denied. |
+| `extism:host/user` | `cosmos_secret_get` | `(keyPtr: i64) -> valPtr: i64` | Reads a secret via `HostSecurityPolicy.SecretLoad`; returns Extism handle `0` if missing/denied. |
+| `extism:host/user` | `cosmos_secret_set` | `(keyPtr: i64, valPtr: i64) -> code: i32` | Writes a secret via `HostSecurityPolicy.SecretStore`; returns `0` on success, `1` on error/denied. |
 
 > Note on Extism `host_fn` memory: Do not use `extismFree` on `cosmos_*` arguments inside guest host wrappers if your PDK automatically manages host-call buffers; check your PDK's host-function docs (`extism/go-pdk`, Rust `#[host_fn]`, etc.).
 
