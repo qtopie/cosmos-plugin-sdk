@@ -12,8 +12,14 @@ type Client interface {
 	// Store returns a StateStore handle for the specified store name.
 	Store(storeName ...string) StateStore
 
+	// Secrets returns a SecretStore handle for encrypted Load/Store operations.
+	Secrets(storeName ...string) SecretStore
+
 	// Events returns an EventBus handle for the specified pubsub component.
 	Events(pubsubName ...string) EventBus
+
+	// Locks returns a LockStore handle for distributed mutual exclusion.
+	Locks(storeName ...string) LockStore
 
 	// Invoke adaptively calls a service method, automatically selecting Local Fast-Path
 	// if the service is registered locally, or Dapr P2P Mesh routing if remote.
@@ -83,6 +89,17 @@ func (c *clientImpl) Store(storeName ...string) StateStore {
 	}
 }
 
+func (c *clientImpl) Secrets(storeName ...string) SecretStore {
+	name := DefaultSecretStore
+	if len(storeName) > 0 && storeName[0] != "" {
+		name = storeName[0]
+	}
+	return &daprWireSecretStore{
+		storeName: name,
+		transport: c.transport,
+	}
+}
+
 func (c *clientImpl) Events(pubsubName ...string) EventBus {
 	name := DefaultPubSub
 	if len(pubsubName) > 0 && pubsubName[0] != "" {
@@ -91,6 +108,17 @@ func (c *clientImpl) Events(pubsubName ...string) EventBus {
 	return &daprWireEvents{
 		pubsubName: name,
 		transport:  c.transport,
+	}
+}
+
+func (c *clientImpl) Locks(storeName ...string) LockStore {
+	name := DefaultLockStore
+	if len(storeName) > 0 && storeName[0] != "" {
+		name = storeName[0]
+	}
+	return &daprWireLockStore{
+		storeName: name,
+		transport: c.transport,
 	}
 }
 

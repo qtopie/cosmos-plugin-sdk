@@ -16,6 +16,7 @@ import (
 const (
 	DefaultStateStore = "cosmos-state"
 	DefaultPubSub     = "cosmos-pubsub"
+	DefaultLockStore  = "cosmos-lock"
 	DaprVirtualHost   = "dapr.internal"
 )
 

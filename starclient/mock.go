@@ -8,13 +8,21 @@ import (
 	"fmt"
 	"net/http"
 	"sync"
+	"time"
 )
+
+type mockLockEntry struct {
+	owner     string
+	expiresAt time.Time
+}
 
 // MockClient provides an in-memory, zero-dependency mock for tests.
 type MockClient struct {
 	mu            sync.RWMutex
-	data          map[string]map[string]mockItem         // storeName -> key -> mockItem
-	events        map[string]map[string][]any            // pubsubName -> topic -> payloads
+	data          map[string]map[string]mockItem        // storeName -> key -> mockItem
+	secrets       map[string]map[string]string          // storeName -> key -> secret
+	locks         map[string]map[string]mockLockEntry   // storeName -> resourceID -> mockLockEntry
+	events        map[string]map[string][]any           // pubsubName -> topic -> payloads
 	subscribers   map[string]map[string][]*mockSubEntry // pubsubName -> topic -> subscribers
 	nextSubID     int64
 	localHandlers map[string]LocalHandler
@@ -56,6 +64,8 @@ type mockItem struct {
 func NewMockClient() *MockClient {
 	return &MockClient{
 		data:          make(map[string]map[string]mockItem),
+		secrets:       make(map[string]map[string]string),
+		locks:         make(map[string]map[string]mockLockEntry),
 		events:        make(map[string]map[string][]any),
 		subscribers:   make(map[string]map[string][]*mockSubEntry),
 		localHandlers: make(map[string]LocalHandler),
@@ -300,5 +310,107 @@ func (e *mockEvents) Publish(ctx context.Context, topic string, payload any) err
 		}()
 	}
 
+	return nil
+}
+
+func (m *MockClient) Secrets(storeName ...string) SecretStore {
+	name := DefaultSecretStore
+	if len(storeName) > 0 && storeName[0] != "" {
+		name = storeName[0]
+	}
+	return &mockSecretStore{client: m, storeName: name}
+}
+
+type mockSecretStore struct {
+	client    *MockClient
+	storeName string
+}
+
+func (s *mockSecretStore) Load(_ context.Context, key string) (string, error) {
+	s.client.mu.RLock()
+	defer s.client.mu.RUnlock()
+	if s.client.secrets == nil {
+		return "", ErrSecretNotFound
+	}
+	if store, ok := s.client.secrets[s.storeName]; ok {
+		if val, found := store[key]; found {
+			return val, nil
+		}
+	}
+	return "", ErrSecretNotFound
+}
+
+func (s *mockSecretStore) Store(_ context.Context, key, val string) error {
+	if key == "" {
+		return fmt.Errorf("starclient: secret key cannot be empty")
+	}
+	s.client.mu.Lock()
+	defer s.client.mu.Unlock()
+	if s.client.secrets == nil {
+		s.client.secrets = make(map[string]map[string]string)
+	}
+	if s.client.secrets[s.storeName] == nil {
+		s.client.secrets[s.storeName] = make(map[string]string)
+	}
+	s.client.secrets[s.storeName][key] = val
+	return nil
+}
+
+func (m *MockClient) Locks(storeName ...string) LockStore {
+	name := DefaultLockStore
+	if len(storeName) > 0 && storeName[0] != "" {
+		name = storeName[0]
+	}
+	return &mockLockStore{client: m, storeName: name}
+}
+
+type mockLockStore struct {
+	client    *MockClient
+	storeName string
+}
+
+func (s *mockLockStore) TryLock(_ context.Context, resourceID, lockOwner string, ttl time.Duration) (bool, error) {
+	if resourceID == "" || lockOwner == "" {
+		return false, fmt.Errorf("starclient: resourceID and lockOwner are required")
+	}
+	if ttl <= 0 {
+		ttl = 30 * time.Second
+	}
+	now := time.Now()
+
+	s.client.mu.Lock()
+	defer s.client.mu.Unlock()
+	if s.client.locks == nil {
+		s.client.locks = make(map[string]map[string]mockLockEntry)
+	}
+	if s.client.locks[s.storeName] == nil {
+		s.client.locks[s.storeName] = make(map[string]mockLockEntry)
+	}
+	if entry, ok := s.client.locks[s.storeName][resourceID]; ok {
+		if entry.owner != lockOwner && now.Before(entry.expiresAt) {
+			return false, nil
+		}
+	}
+	s.client.locks[s.storeName][resourceID] = mockLockEntry{
+		owner:     lockOwner,
+		expiresAt: now.Add(ttl),
+	}
+	return true, nil
+}
+
+func (s *mockLockStore) Unlock(_ context.Context, resourceID, lockOwner string) error {
+	if resourceID == "" || lockOwner == "" {
+		return fmt.Errorf("starclient: resourceID and lockOwner are required")
+	}
+	s.client.mu.Lock()
+	defer s.client.mu.Unlock()
+	if s.client.locks == nil {
+		return nil
+	}
+	if store, ok := s.client.locks[s.storeName]; ok {
+		if entry, exists := store[resourceID]; exists && entry.owner == lockOwner {
+			delete(store, resourceID)
+		}
+	}
 	return nil
 }

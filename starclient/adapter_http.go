@@ -31,9 +31,9 @@ func NewDefaultTransport() http.RoundTripper {
 	return &DynamicHTTPTransport{
 		baseEndpoint: endpoint,
 		underlying: &http.Transport{
-			MaxIdleConns:        100,
-			IdleConnTimeout:     90 * time.Second,
-			DisableCompression:  true,
+			MaxIdleConns:       100,
+			IdleConnTimeout:    90 * time.Second,
+			DisableCompression: true,
 		},
 	}
 }
