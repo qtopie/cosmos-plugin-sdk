@@ -44,6 +44,11 @@
       "default": "user_scoped",
       "description": "Multi-tenant isolation mode: cluster_shared (single shared infra/IoT service), user_scoped (single process isolating data by X-Cosmos-User-ID), or per_user_instance (host spawns one isolated instance and stateDir per family member, e.g. wxbot)."
     },
+    "cluster_singleton": {
+      "type": "boolean",
+      "default": false,
+      "description": "When true, only one active instance of this plugin may run across the cluster at a time, coordinated via the shared distributed leader lock (cosmos-lock / db.Store); standby nodes defer execution and route via capability federation."
+    },
     "memory_limit_pages": {
       "type": "integer",
       "minimum": 1,
