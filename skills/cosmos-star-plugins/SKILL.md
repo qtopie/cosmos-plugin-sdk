@@ -235,6 +235,7 @@ cosmos-cli plugin inspect ./greeter.wasm
 cosmos-cli plugin call ./greeter.wasm -a ping -d '{}'
 cosmos-cli plugin call ./greeter.wasm -a greet -d '{"name":"Alice"}'
 cosmos-cli plugin doctor ./greeter.wasm
+cosmos-cli plugin ui-check ./my-ui-plugin --strict   # UI plugin conformance gate (7 rules)
 ```
 
 Deploy into `~/.cosmos-star/extensions/{sidecar,wasm}/<name>/` and manage on a live node:
@@ -257,17 +258,34 @@ cosmos-cli plugin enable ext.demo.greeter   # persists autostart + starts now
 - **UI vs. Agent Capability Boundary & 404 Prevention**:
   - **`"agent"` capability**: Use when the plugin exposes AI tools and/or conversational `CardUIHint` cards in chat. **Do NOT declare `"ui"`** if there is no web frontend.
   - **`"ui"` capability**: Declares that the plugin provides a web micro-frontend to be rendered in an Iframe/WebView when clicked in the Cosmos-Assistant left navigation bar. **STRICT REQUIREMENT**: Any plugin declaring `"ui"` **MUST** implement `pluginsdk.UIPlugin` (`GetUIManifest`, `GetAsset`, `Invoke`) and embed its web build directory containing `index.html`. If `"ui"` is declared without implementing `GetAsset`, clicking the plugin in the desktop navigation bar will fail with `404 page not found`.
+- **UX-First, Not Feature Dumping (面向用户体验，拒绝堆砌功能)**:
+  - **Design from user intent, not raw APIs**: Before adding a tool, UI tab, or setting, ask what concrete user problem it solves and how often it is used. Never mirror every backend endpoint or library option as a separate plugin feature.
+  - **Keep defaults smart & zero-config**: Auto-discover cluster context, secrets (`cosmos-secrets`), and sane defaults instead of forcing users through multi-field setup forms.
+  - **Cut clutter & redundant controls**: Merge overlapping tools, keep inline cards/widgets scannable at a glance (headline status + 1–2 primary actions), and hide internal/debug knobs from normal users.
+  - **Actionable feedback over raw errors**: Show clear progress/state for async work and return human-readable error messages with the next step to fix it—never dump raw stack traces or unexplained codes.
 - **AI-First Plugin Architecture (Tools for AI, Clean Display for UI)**:
   - **Expose rich operational capabilities as AI tools & `skills/*.md`**: Data synthesis, complex creation/scheduling, multi-step analysis, and archival mutations belong in backend plugin tools (`RegisterTool`) so the AI Agent can execute them conversationally or on a schedule.
-  - **Keep the Web UI (`"ui"`) clean and display-focused**: Avoid cluttering micro-frontends with heavy multi-field configuration/creation forms. Focus the UI on high-value real-time visualization, concise status indicators, filtering, historical timelines/snapshots, and lightweight annotations—making it effortless to scan and use.
-- **Bundled Micro-Frontends & WebMCP UI Tools**: Sidecars declaring `UIPlugin` serve embedded assets via `/plugins/{id}/assets/*` (CORS/CSP enabled; `/plugins/{id}/api/invoke` returns `{success, data, error}`). For live UI interactions (tab switching, item selection, visible context), register tools inside the iframe using standard W3C **`navigator.modelContext.registerTool(def, { signal })`** — `AssetHandler` automatically injects `/plugins/_sdk/webmcp-shim.js`, mirroring them safely into `domourtool` as `<pluginID>.ui.<tool>` for the active mount lifecycle (distinct from backend `<pluginID>.<tool>`).
+  - **Keep the Web UI (`"ui"`) simple, clear, and effortless (简单、清晰、好用)**:
+    - **Scannable hierarchy**: Put headline status and key metrics first; fold secondary details or history instead of dumping walls of text or deeply nested cards/borders.
+    - **Visual restraint & whitespace**: Reuse host theme tokens, keep breathing room generous, and avoid noisy gradients, rainbow badges, or cramped micro-labels.
+    - **One clear primary action**: Highlight at most one primary button per view with short verb labels (e.g. "Refresh", "Approve"); tuck secondary or destructive actions behind subtle controls/menus.
+    - **Complete states (no dead UI)**: Always design thoughtful loading, empty (with a next-step hint), and error (human-readable + retry) states—never leave blank panes or unexplained `--` placeholders.
+    - **Low-friction flows & responsive embed**: Prefer direct toggles, filters, and inline edits over multi-field forms or nested modals; ensure layouts work cleanly inside narrow sidebar/widget frames as well as full pages.
+- **Bundled Micro-Frontends, UI Conformance & WebMCP UI Tools**: Sidecars declaring `UIPlugin` serve embedded assets via `/plugins/{id}/assets/*` (CORS/CSP enabled; `/plugins/{id}/api/invoke` returns `{success, data, error}`). Every UI plugin **MUST** pass `cosmos-cli plugin ui-check <plugin-dir> --strict` before release:
+  1. **Single-Header (`cosmos_host_header=1`)**: Hide the plugin's own top header bar when embedded with `?cosmos_host_header=1` (host header already provides title/version/actions).
+  2. **Real-Time Light/Dark Theme**: Synchronously apply `?theme=light|dark` on boot and listen to `postMessage({ type: 'cosmos:theme:updated', theme })` without reload.
+  3. **Debug Mode Isolation (`cosmos_debug=0|1` + `cosmos:debug:updated`)**: Normal production mode strictly forbids displaying plugin debug panels/logs/banners (`cosmos_debug=0`); gate any developer debug UI behind `cosmos_debug=1` / `.plugin-debug-only` (unlocked only in host dev debug mode or dedicated Debug WebServer).
+  4. **Lightweight & Offline Budgets**: Zero `backdrop-filter: blur(...)`, pause timers on `document.visibilityState === 'hidden'`, no external HTTP/HTTPS CDN `<script>`/`<link>`, no native `window.alert()`/`confirm()`, and keep gzip-compressed static assets `<= 500 KB`.
+  5. **WebMCP UI Tools**: For live UI interactions (tab switching, item selection, visible context), register tools inside the iframe using standard W3C **`navigator.modelContext.registerTool(def, { signal })`** — `AssetHandler` automatically injects `/plugins/_sdk/webmcp-shim.js`, mirroring them safely into `domourtool` as `<pluginID>.ui.<tool>` for the active mount lifecycle (distinct from backend `<pluginID>.<tool>`).
 - **Observability**: Use W3C `traceparent` (never legacy `x-trace-id`), `log/slog` in Sidecars, `wasmsdk.Log` (`cosmos_log`) in `wazero`, or standard PDK loggers in `extism`, and keep shutdown paths non-blocking.
 - **Cluster Federation Skill Activation**: Federated plugin skills are registered as **`plugin:<plugin_id>`** (e.g., `plugin:rw.qtopie.cosmos.laicai`, `plugin:ext.chat.telegrambot`). In scheduled `autopilot:` / `goal:` tasks, explicitly call `activate_skill("plugin:<plugin_id>")` before invoking remote plugin tools (short names like `"laicai"` do not match). For deterministic calls that should bypass skill gating, prefer direct `tool:` steps.
 - **Debugging Federated Visibility**: `ListTools` and `ListSkills` return only local `native` entries by default. Always pass `{"include_federated": true}` when inspecting cluster-wide plugin tools/skills and their `providers`.
+- **Cluster Credentials (`cosmos-secrets`) & `cosmos-cli nexus`**: Cluster operational credentials (such as `nexus_admin_token`, `gogs_token`, `cloudflare_dns_api_token`) are managed in Dapr SecretStore **`cosmos-secrets`** — run `cosmos-cli secret list` to discover keys before asking the user for tokens. Fetch via `GET /v1.0/secrets/cosmos-secrets/<key>` (fallback from local Edge `localhost:3500` to Core node if Edge decryption returns HTTP 500 `crypto: authentication failed`). **Never print or persist plaintext secrets**; use [scripts/nexus_exec.sh](./scripts/nexus_exec.sh) to run `cosmos-cli nexus` with in-memory `NEXUS_TOKEN` injection and temporary `role: admin` config.
 - **Scheduler Payload Encoding (Dapr HTTP Jobs API)**: `POST /v1.0-alpha1/jobs/...` wraps JSON `data` as a Protobuf `google.protobuf.Struct`, which fails `json.Unmarshal` inside `HandleScheduledJobExecution`. Register scheduled jobs via `cosmos-star` TaskEngine / gRPC or persist raw UTF-8 JSON bytes in the job store; omit `due_time` only on cron expressions supported by `NextScheduleTime` (`@every`, `@daily`, 5-field cron).
 
 ## 5. Deep-Dive References
 
 - **Sidecar Plugins (Go SDK, `starclient`, Micro-Frontends, Bundled Skills, Cross-Language gRPC)**: [sidecar-plugins.md](./references/sidecar-plugins.md)
 - **WASM Plugins (Unified Contract, Polyglot Extism JS/Rust/Python/Go, Native Wazero `BasePlugin` & Reactor WebSockets)**: [wasm-plugins.md](./references/wasm-plugins.md)
-- **CLI DevTool & Supervisor Operations (`inspect`, `call`, `repl`, `doctor`, `CrashLoopBackOff`)**: [cli-and-operations.md](./references/cli-and-operations.md)
+- **CLI DevTool & Supervisor Operations (`inspect`, `call`, `repl`, `doctor`, `ui-check`, `CrashLoopBackOff`)**: [cli-and-operations.md](./references/cli-and-operations.md)
+- **Cluster Secrets (`cosmos-secrets`) & `cosmos-cli nexus` Operations**: [secrets-and-nexus.md](./references/secrets-and-nexus.md) and helper script [scripts/nexus_exec.sh](./scripts/nexus_exec.sh)
